@@ -93,17 +93,14 @@
     const worksGrid = document.getElementById('works-grid');
     if (worksGrid && Array.isArray(data.works)) {
       worksGrid.innerHTML = data.works
-        .map((item) => {
+        .map((item, idx) => {
           const wideClass = item.wide ? ' work-card-wide' : '';
           const bgClass = `work-bg-${item.bgVariant || '1'}`;
           const categories = (item.category || 'visual').split(' ');
           const hiddenClass = activeFilter !== 'all' && !categories.includes(activeFilter) ? ' is-hidden' : '';
-          const linkHtml = item.url
-            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:0.5rem;font-family:var(--font-mono);font-size:0.72rem;color:var(--accent);">VIEW PROJECT ↗</a>`
-            : '';
 
           return `
-            <article class="work-card${wideClass}${hiddenClass} is-visible" data-category="${escapeHtml(item.category)}" id="${escapeHtml(item.id)}">
+            <article class="work-card${wideClass}${hiddenClass} is-visible" data-category="${escapeHtml(item.category)}" data-work-idx="${idx}" id="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="Open case study: ${escapeHtml(item.title)}">
               <div class="work-card-visual ${escapeHtml(bgClass)}">
                 ${renderArtVisual(item)}
                 <span class="work-year">${escapeHtml(item.year)}</span>
@@ -115,7 +112,7 @@
                 </div>
                 <h3 class="work-title">${escapeHtml(item.title)}</h3>
                 <p class="work-summary">${escapeHtml(item.summary)}</p>
-                ${linkHtml}
+                <span class="work-open-cue">OPEN CASE STUDY ↗</span>
               </div>
             </article>
           `;
@@ -421,4 +418,108 @@
   } else {
     revealTargets.forEach((el) => el.classList.add('is-visible'));
   }
+
+  // ------------------------------------------------------------------------
+  // 10. Case Study & Motion Reel Modal
+  // ------------------------------------------------------------------------
+  const caseModal = document.getElementById('case-study-modal');
+  const caseBackdrop = document.getElementById('case-modal-backdrop');
+  const caseCloseBtn = document.getElementById('case-close-btn');
+  const casePrevBtn = document.getElementById('case-prev-btn');
+  const caseNextBtn = document.getElementById('case-next-btn');
+  let activeCaseIndex = 0;
+
+  function renderCaseModal(idx) {
+    if (!window.PORTFOLIO_STORE || !caseModal) return;
+    const works = window.PORTFOLIO_STORE.loadData().works || [];
+    if (!works.length) return;
+    activeCaseIndex = ((idx % works.length) + works.length) % works.length;
+    const item = works[activeCaseIndex];
+    const cs = item.caseStudy || {};
+
+    document.getElementById('case-modal-meta').textContent = `0${activeCaseIndex + 1} // ${item.tags || 'CASE STUDY'}`;
+    document.getElementById('case-modal-title').textContent = item.title;
+    document.getElementById('case-modal-summary').textContent = item.summary;
+    document.getElementById('case-client').textContent = cs.client || 'Selected Work';
+    document.getElementById('case-timeline').textContent = cs.timeline || item.year;
+    document.getElementById('case-role').textContent = item.role;
+    document.getElementById('case-year').textContent = item.year;
+    document.getElementById('case-challenge').textContent = cs.challenge || item.summary;
+    document.getElementById('case-approach').textContent = cs.approach || 'Crafted end-to-end across design and engineering.';
+
+    const banner = document.getElementById('case-hero-banner');
+    const visual = document.getElementById('case-hero-visual');
+    const badge = document.getElementById('case-hero-badge');
+    banner.className = `case-hero-banner work-bg-${item.bgVariant || '1'}`;
+
+    if (item.videoUrl) {
+      visual.innerHTML = `<video src="${escapeHtml(item.videoUrl)}" autoplay loop muted playsinline controls></video>`;
+      badge.textContent = 'MOTION REEL';
+    } else {
+      visual.innerHTML = renderArtVisual(item);
+      badge.textContent = `${item.artLabel || 'SPECIMEN'} · ${item.year}`;
+    }
+
+    const metricsRow = document.getElementById('case-metrics-row');
+    const metrics = Array.isArray(cs.metrics) ? cs.metrics : [];
+    metricsRow.innerHTML = metrics
+      .map(
+        (m) => `
+        <div class="case-metric-box">
+          <span class="case-metric-val">${escapeHtml(m.value)}</span>
+          <span class="case-metric-label">${escapeHtml(m.label)}</span>
+        </div>
+      `
+      )
+      .join('');
+
+    const delivWrap = document.getElementById('case-deliverables-tags');
+    const deliverables = Array.isArray(cs.deliverables) ? cs.deliverables : [];
+    delivWrap.innerHTML = deliverables.map((d) => `<span>${escapeHtml(d)}</span>`).join('');
+
+    const footerWrap = document.getElementById('case-modal-footer');
+    footerWrap.innerHTML = item.url
+      ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="hero-cta-primary">Visit Live Project ↗</a>`
+      : `<span class="mono-label" style="color:var(--bone-muted);">WANT A SIMILAR BUILD? EMAIL HELLO@TONYETAYLOR.COM</span>`;
+  }
+
+  function openCaseModal(idx) {
+    if (!caseModal) return;
+    renderCaseModal(idx);
+    caseModal.hidden = false;
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeCaseModal() {
+    if (!caseModal || caseModal.hidden) return;
+    caseModal.hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('works-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('.work-card');
+    if (!card) return;
+    openCaseModal(Number(card.dataset.workIdx || 0));
+  });
+
+  document.getElementById('works-grid')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      const card = e.target.closest('.work-card');
+      if (!card) return;
+      e.preventDefault();
+      openCaseModal(Number(card.dataset.workIdx || 0));
+    }
+  });
+
+  caseBackdrop?.addEventListener('click', closeCaseModal);
+  caseCloseBtn?.addEventListener('click', closeCaseModal);
+  casePrevBtn?.addEventListener('click', () => renderCaseModal(activeCaseIndex - 1));
+  caseNextBtn?.addEventListener('click', () => renderCaseModal(activeCaseIndex + 1));
+
+  window.addEventListener('keydown', (e) => {
+    if (!caseModal || caseModal.hidden) return;
+    if (e.key === 'Escape') closeCaseModal();
+    if (e.key === 'ArrowLeft') renderCaseModal(activeCaseIndex - 1);
+    if (e.key === 'ArrowRight') renderCaseModal(activeCaseIndex + 1);
+  });
 })();
