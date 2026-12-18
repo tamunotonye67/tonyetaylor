@@ -4,30 +4,181 @@
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ------------------------------------------------------------------------
+  // 0. Hydrate Portfolio Content from Shared Store
+  // ------------------------------------------------------------------------
+  let activeFilter = 'all';
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderArtVisual(item) {
+    const style = item.artStyle || 'ring';
+    const label = escapeHtml(item.artLabel || 'PROJECT');
+    let artHtml = '<span class="art-ring"></span>';
+    if (style === 'bars') {
+      artHtml = '<div class="art-bars"><span></span><span></span><span></span><span></span></div>';
+    } else if (style === 'serif') {
+      artHtml = '<span class="art-serif">§</span>';
+    } else if (style === 'cross') {
+      artHtml = '<span class="art-cross"></span>';
+    }
+    return `
+      <div class="work-visual-art">
+        ${artHtml}
+        <span class="art-label">${label}</span>
+      </div>
+    `;
+  }
+
+  function applyPortfolioData() {
+    if (!window.PORTFOLIO_STORE) return;
+    const data = window.PORTFOLIO_STORE.loadData();
+
+    // Header & Identity
+    const handleEl = document.getElementById('header-handle');
+    const domainEl = document.querySelector('.header-domain');
+    const brandSubEl = document.querySelector('.brand-sub');
+    const brandNameEl = document.querySelector('.brand-name');
+    if (handleEl) handleEl.textContent = data.identity.handle;
+    if (domainEl) domainEl.textContent = data.identity.domain;
+    if (brandSubEl) brandSubEl.textContent = data.identity.brandSub;
+    if (brandNameEl) brandNameEl.textContent = data.identity.brandName;
+
+    // Hero
+    const line1El = document.querySelector('.hero-title-light .reveal-inner');
+    const line2El = document.querySelector('.hero-title-bold .reveal-inner');
+    const manifestoEl = document.getElementById('hero-manifesto');
+    const ctaPrimaryEl = document.querySelector('#hero-cta-explore span:first-child');
+    const ctaGhostEl = document.querySelector('#hero-scroll-works span');
+    const heroEmailEl = document.getElementById('hero-email-link');
+
+    if (line1El) line1El.textContent = data.hero.line1;
+    if (line2El) line2El.textContent = data.hero.line2;
+    if (manifestoEl) manifestoEl.textContent = data.hero.manifesto;
+    if (ctaPrimaryEl) ctaPrimaryEl.textContent = data.hero.ctaPrimary;
+    if (ctaGhostEl) ctaGhostEl.textContent = data.hero.ctaSecondary;
+    if (heroEmailEl) {
+      heroEmailEl.textContent = data.identity.email;
+      heroEmailEl.href = `mailto:${data.identity.email}`;
+    }
+
+    // Triad
+    data.triad.forEach((pillar) => {
+      const btn = document.querySelector(`.triad-item[data-pillar="${pillar.key}"]`);
+      if (btn) {
+        const kicker = btn.querySelector('.triad-kicker');
+        const title = btn.querySelector('.triad-title');
+        const desc = btn.querySelector('.triad-desc');
+        const tagsWrap = btn.querySelector('.triad-tags');
+        if (kicker) kicker.textContent = pillar.kicker;
+        if (title) title.textContent = pillar.title;
+        if (desc) desc.textContent = pillar.description;
+        if (tagsWrap && Array.isArray(pillar.tags)) {
+          tagsWrap.innerHTML = pillar.tags.map((t) => `<span>${escapeHtml(t)}</span>`).join('');
+        }
+      }
+      const stage = document.querySelector(`.stage-panel[data-stage="${pillar.key}"] .stage-caption`);
+      if (stage && pillar.caption) {
+        stage.textContent = pillar.caption;
+      }
+    });
+
+    // Works Grid
+    const worksGrid = document.getElementById('works-grid');
+    if (worksGrid && Array.isArray(data.works)) {
+      worksGrid.innerHTML = data.works
+        .map((item) => {
+          const wideClass = item.wide ? ' work-card-wide' : '';
+          const bgClass = `work-bg-${item.bgVariant || '1'}`;
+          const categories = (item.category || 'visual').split(' ');
+          const hiddenClass = activeFilter !== 'all' && !categories.includes(activeFilter) ? ' is-hidden' : '';
+          const linkHtml = item.url
+            ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:0.5rem;font-family:var(--font-mono);font-size:0.72rem;color:var(--accent);">VIEW PROJECT ↗</a>`
+            : '';
+
+          return `
+            <article class="work-card${wideClass}${hiddenClass} is-visible" data-category="${escapeHtml(item.category)}" id="${escapeHtml(item.id)}">
+              <div class="work-card-visual ${escapeHtml(bgClass)}">
+                ${renderArtVisual(item)}
+                <span class="work-year">${escapeHtml(item.year)}</span>
+              </div>
+              <div class="work-card-body">
+                <div class="work-meta">
+                  <span>${escapeHtml(item.role)}</span>
+                  <span>${escapeHtml(item.tags)}</span>
+                </div>
+                <h3 class="work-title">${escapeHtml(item.title)}</h3>
+                <p class="work-summary">${escapeHtml(item.summary)}</p>
+                ${linkHtml}
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+    }
+
+    // Footer
+    const footerHeadline = document.querySelector('.footer-headline');
+    if (footerHeadline) {
+      footerHeadline.innerHTML = `${escapeHtml(data.footer.headlinePrefix)} <span class="serif-italic">${escapeHtml(data.footer.headlineItalic)}</span>`;
+    }
+    const copyEmailBtn = document.getElementById('copy-email-btn');
+    const copyEmailText = document.querySelector('.copy-email-text');
+    if (copyEmailBtn) copyEmailBtn.dataset.email = data.identity.email;
+    if (copyEmailText) copyEmailText.textContent = data.identity.email;
+
+    const socialsWrap = document.querySelector('.footer-socials');
+    if (socialsWrap && Array.isArray(data.footer.socials)) {
+      socialsWrap.innerHTML = data.footer.socials
+        .map((s) => `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.label)} ↗</a>`)
+        .join('');
+    }
+
+    const copyrightEl = document.getElementById('footer-copyright');
+    if (copyrightEl) copyrightEl.textContent = data.footer.copyright;
+  }
+
+  applyPortfolioData();
+  window.addEventListener('storage', (e) => {
+    if (e.key === window.PORTFOLIO_STORE?.STORAGE_KEY) {
+      applyPortfolioData();
+    }
+  });
+
+  // ------------------------------------------------------------------------
   // 1. Live Clock (Lagos WAT)
   // ------------------------------------------------------------------------
   const headerClock = document.getElementById('header-clock');
   const overlayClock = document.getElementById('overlay-clock');
 
   function updateClocks() {
+    const data = window.PORTFOLIO_STORE ? window.PORTFOLIO_STORE.loadData() : null;
+    const tz = data?.identity?.timezone || 'Africa/Lagos';
+    const tzLabel = data?.identity?.tzLabel || 'WAT';
     const now = new Date();
     const watTime = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Africa/Lagos',
+      timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).format(now);
 
     const fullTime = new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Africa/Lagos',
+      timeZone: tz,
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
       hour12: false,
     }).format(now);
 
-    if (headerClock) headerClock.textContent = `${watTime} WAT`;
-    if (overlayClock) overlayClock.textContent = `${fullTime} WAT`;
+    if (headerClock) headerClock.textContent = `${watTime} ${tzLabel}`;
+    if (overlayClock) overlayClock.textContent = `${fullTime} ${tzLabel}`;
   }
 
   updateClocks();
@@ -127,10 +278,15 @@
     }
     requestAnimationFrame(animateCursor);
 
-    const interactiveEls = document.querySelectorAll('a, button, .triad-item, .work-card');
-    interactiveEls.forEach((el) => {
-      el.addEventListener('mouseenter', () => document.body.classList.add('cursor-hover'));
-      el.addEventListener('mouseleave', () => document.body.classList.remove('cursor-hover'));
+    document.addEventListener('mouseover', (e) => {
+      if (e.target.closest('a, button, .triad-item, .work-card')) {
+        document.body.classList.add('cursor-hover');
+      }
+    });
+    document.addEventListener('mouseout', (e) => {
+      if (e.target.closest('a, button, .triad-item, .work-card')) {
+        document.body.classList.remove('cursor-hover');
+      }
     });
   }
 
@@ -204,17 +360,15 @@
   // 7. Selected Works Filter
   // ------------------------------------------------------------------------
   const filterBtns = document.querySelectorAll('.filter-btn');
-  const workCards = document.querySelectorAll('.work-card');
 
   filterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
-      const filter = btn.dataset.filter;
-
+      activeFilter = btn.dataset.filter || 'all';
       filterBtns.forEach((b) => b.classList.toggle('is-active', b === btn));
 
-      workCards.forEach((card) => {
+      document.querySelectorAll('.work-card').forEach((card) => {
         const categories = (card.dataset.category || '').split(' ');
-        const shouldShow = filter === 'all' || categories.includes(filter);
+        const shouldShow = activeFilter === 'all' || categories.includes(activeFilter);
         card.classList.toggle('is-hidden', !shouldShow);
       });
     });
@@ -245,7 +399,7 @@
   // 9. Scroll-Triggered Reveal Animations
   // ------------------------------------------------------------------------
   const revealTargets = document.querySelectorAll(
-    '.section-header-row, .triad-item, .triad-stage, .works-header, .work-card, .synthesis-left, .synth-step, .footer-top, .footer-cta-row'
+    '.section-header-row, .triad-item, .triad-stage, .works-header, .synthesis-left, .synth-step, .footer-top, .footer-cta-row'
   );
 
   revealTargets.forEach((el) => el.setAttribute('data-reveal', ''));
